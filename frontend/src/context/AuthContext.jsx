@@ -14,14 +14,53 @@ if (initialToken) {
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(initialToken || null);
   const [loading, setLoading] = useState(false);
+  const [userProfile, setUserProfile] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+
+  const fetchUserProfile = async () => {
+    if (!localStorage.getItem('token')) {
+      setUserProfile(null);
+      return;
+    }
+    try {
+      const [userRes, profileRes] = await Promise.all([
+        axios.get('/mm/user'),
+        axios.get('/mm/profile/me')
+      ]);
+      setUserProfile({
+        username: userRes.data.username,
+        photo: profileRes.data.profileExist ? profileRes.data.profile.profileImage : null
+      });
+    } catch (error) {
+      console.error("Failed to fetch user profile", error);
+      setUserProfile(null);
+    }
+  };
+
+  const fetchNotifications = async () => {
+    if (!localStorage.getItem('token')) {
+      setNotifications([]);
+      return;
+    }
+    try {
+      const response = await axios.get('/mm/notifications');
+      setNotifications(response.data);
+    } catch (error) {
+      console.error("Failed to fetch notifications", error);
+    }
+  };
 
   useEffect(() => {
     if (token) {
       localStorage.setItem('token', token);
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      fetchUserProfile();
+      fetchNotifications();
     } else {
       localStorage.removeItem('token');
       delete axios.defaults.headers.common['Authorization'];
+      setUserProfile(null);
+      setNotifications([]);
     }
   }, [token]);
 
@@ -68,6 +107,7 @@ export const AuthProvider = ({ children }) => {
       }
     }
     setToken(null);
+    setUserProfile(null);
   };
 
   const forgotPassword = async (email) => {
@@ -99,9 +139,8 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
     }
   };
-
   return (
-    <AuthContext.Provider value={{ token, loading, login, register, logout, forgotPassword, resetPassword, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ token, loading, login, register, logout, forgotPassword, resetPassword, isAuthenticated: !!token, userProfile, fetchUserProfile, notifications, fetchNotifications, setNotifications }}>
       {children}
     </AuthContext.Provider>
   );

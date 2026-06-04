@@ -6,6 +6,7 @@ const Shortlist = require("../model/shortlisted");
 const User = require("../model/user");
 const Message = require("../model/message");
 const getRecommendation = require("../utils/getRecommendation");
+const { getFriendlyErrorMessage } = require("../utils/errorHandler");
 const express = require("express");
 const route = express.Router();
 
@@ -48,7 +49,7 @@ const createProfile = async (req, res) => {
         const newProfile = await profile.save();
         res.status(201).json(newProfile);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -60,7 +61,7 @@ const getProfile = async (req, res) => {
         }
         res.status(200).json({ profileExist: true, profile });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -68,28 +69,36 @@ const updateProfile = async (req, res) => {
     try {
         const profile = await Profile.findOne({ userId: req.user.id });
         if (!profile) {
-            res.status(404).json({ message: "Profile not found" });
-            return;
+            return res.status(404).json({ message: "Profile not found" });
         }
-        const { profile_holder, gender, dob, religion, caste, mother_tongue, education, profession, city, state, bio, profileImage, gallery, partner_preferences } = req.body;
-        if (profile_holder) profile.profile_holder = profile_holder;
-        if (gender) profile.gender = gender;
-        if (dob) profile.dob = dob;
-        if (religion) profile.religion = religion;
-        if (caste) profile.caste = caste;
-        if (mother_tongue) profile.mother_tongue = mother_tongue;
-        if (education) profile.education = education;
-        if (profession) profile.profession = profession;
-        if (city) profile.city = city;
-        if (state) profile.state = state;
-        if (bio) profile.bio = bio;
-        if (profileImage) profile.profileImage = profileImage;
-        if (gallery) profile.gallery = gallery;
-        if (partner_preferences) profile.partner_preferences = partner_preferences;
+
+        const allowedUpdates = [
+            "profile_holder", "gender", "dob", "religion", "caste",
+            "mother_tongue", "education", "profession", "city",
+            "state", "bio", "profileImage", "gallery"
+        ];
+
+        // Update top-level fields only if they are present in req.body (!== undefined)
+        allowedUpdates.forEach(field => {
+            if (req.body[field] !== undefined) {
+                profile[field] = req.body[field];
+            }
+        });
+
+        // Handle nested partner_preferences object specifically to prevent overwriting other preferences
+        if (req.body.partner_preferences !== undefined && typeof req.body.partner_preferences === 'object') {
+            const allowedPreferences = ["agemin", "agemax", "religion", "caste"];
+            allowedPreferences.forEach(pref => {
+                if (req.body.partner_preferences[pref] !== undefined) {
+                    profile.partner_preferences[pref] = req.body.partner_preferences[pref];
+                }
+            });
+        }
+
         const updatedProfile = await profile.save();
         res.json(updatedProfile);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -102,7 +111,7 @@ const deleteProfile = async (req, res) => {
         }
         res.json({ message: "Profile deleted successfully" });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -314,7 +323,7 @@ const dashboard = async (req, res) => {
 
     } catch (err) {
         console.error('Dashboard error:', err);
-        res.status(500).json({ message: 'server error', error: err.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(err) });
     }
 }
 
@@ -323,7 +332,24 @@ const discoverProfiles = async (req, res) => {
         const user_id = req.user.id;
         const { gender, religion, caste, city, ageMin, ageMax, search } = req.query;
 
-        const query = { userId: { $ne: user_id } };
+        // Exclude users with active interest requests (Pending or Accepted) involving the current user
+        const activeInterests = await Interest.find({
+            $or: [
+                { fromUserId: user_id },
+                { toUserId: user_id }
+            ],
+            status: { $in: ['Pending', 'Accepted'] }
+        });
+        const activeUserIds = activeInterests.map(i => 
+            i.fromUserId.toString() === user_id ? i.toUserId.toString() : i.fromUserId.toString()
+        );
+
+        const query = { 
+            userId: { 
+                $ne: user_id,
+                $nin: activeUserIds
+            } 
+        };
 
         if (gender) {
             query.gender = { $regex: new RegExp(`^${gender}$`, "i") };
@@ -403,7 +429,7 @@ const discoverProfiles = async (req, res) => {
 
         res.status(200).json(formattedProfiles);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -469,7 +495,7 @@ const getProfileById = async (req, res) => {
             } : null
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -491,7 +517,7 @@ const toggleShortlist = async (req, res) => {
             return res.status(200).json({ shortlisted: true, message: "Added to shortlist" });
         }
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -527,7 +553,7 @@ const getShortlistedProfiles = async (req, res) => {
 
         res.status(200).json(formattedProfiles);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -564,7 +590,7 @@ const sendInterest = async (req, res) => {
             interest: { id: newInterest._id, status: newInterest.status, sender: fromUserId }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -583,8 +609,17 @@ const respondInterest = async (req, res) => {
             return res.status(404).json({ message: "Interest not found" });
         }
 
-        if (interest.toUserId.toString() !== user_id) {
+        // Authorize if user is either the sender or receiver (especially for disconnecting accepted interests)
+        if (interest.toUserId.toString() !== user_id && interest.fromUserId.toString() !== user_id) {
             return res.status(403).json({ message: "You are not authorized to respond to this interest" });
+        }
+
+        if (status === 'Rejected') {
+            await Interest.deleteOne({ _id: interest._id });
+            return res.status(200).json({
+                message: "Interest request declined/disconnected successfully",
+                interest: null
+            });
         }
 
         interest.status = status;
@@ -595,7 +630,7 @@ const respondInterest = async (req, res) => {
             interest: { id: interest._id, status: interest.status, sender: interest.fromUserId.toString() }
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -656,7 +691,70 @@ const getInterests = async (req, res) => {
 
         res.status(200).json({ incoming, outgoing });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
+    }
+};
+const getNotifications = async (req, res) => {
+    try {
+        const user_id = req.user.id;
+
+        const [recentViews, recentInterests, recentShortlists] = await Promise.all([
+            ProfileView.find({ viewedUserID: user_id })
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .populate('viewerUserId', 'username'),
+            Interest.find({ toUserId: user_id })
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .populate('fromUserId', 'username'),
+            Shortlist.find({ forUserId: user_id })
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .populate('byUserId', 'username')
+        ]);
+
+        const combinedNotifications = [];
+
+        recentViews.forEach(v => {
+            if (v.viewerUserId) {
+                combinedNotifications.push({
+                    id: `view-${v._id}`,
+                    text: `${v.viewerUserId.username || 'A member'} viewed your profile`,
+                    time: v.createdAt,
+                    type: 'view'
+                });
+            }
+        });
+
+        recentInterests.forEach(i => {
+            if (i.fromUserId) {
+                combinedNotifications.push({
+                    id: `interest-${i._id}`,
+                    text: `${i.fromUserId.username || 'A member'} sent you a match interest`,
+                    time: i.createdAt,
+                    type: 'interest'
+                });
+            }
+        });
+
+        recentShortlists.forEach(s => {
+            if (s.byUserId) {
+                combinedNotifications.push({
+                    id: `shortlist-${s._id}`,
+                    text: `${s.byUserId.username || 'A member'} shortlisted your profile`,
+                    time: s.createdAt,
+                    type: 'shortlist'
+                });
+            }
+        });
+
+        // Sort by time descending and take top 10
+        combinedNotifications.sort((a, b) => new Date(b.time) - new Date(a.time));
+        const notificationsList = combinedNotifications.slice(0, 10);
+
+        res.status(200).json(notificationsList);
+    } catch (error) {
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 };
 
@@ -672,5 +770,6 @@ module.exports = {
     getShortlistedProfiles,
     sendInterest,
     respondInterest,
-    getInterests
+    getInterests,
+    getNotifications
 };

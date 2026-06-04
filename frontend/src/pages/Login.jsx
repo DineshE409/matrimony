@@ -37,7 +37,7 @@ const Login = () => {
     // Send mail to the auth context login
     const result = await login(formData.mail, formData.password);
     if (result.success) {
-      navigate('/discover');
+      navigate('/dashboard');
     } else {
       setError(result.message);
     }

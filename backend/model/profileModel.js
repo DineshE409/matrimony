@@ -29,6 +29,20 @@ const profileSchema = new mongoose.Schema({
         type: Date,
         max: Date.now(),
         min: ['1990-01-01'],
+        validate: {
+            validator: function(v) {
+                if (!v) return false;
+                const today = new Date();
+                const birthDate = new Date(v);
+                let age = today.getFullYear() - birthDate.getFullYear();
+                const m = today.getMonth() - birthDate.getMonth();
+                if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+                return age >= 18;
+            },
+            message: "Sorry we can't able to create the profile for the person below 18."
+        },
         required: true
     },
 
@@ -102,11 +116,10 @@ const profileSchema = new mongoose.Schema({
 
 }, { timestamps: true });
 
-profileSchema.pre("save", function(next) {
+profileSchema.pre("save", function() {
     if (!this.profileId) {
         this.profileId = `KM${String(this.userId).slice(-5).toUpperCase()}`;
     }
-    next();
 });
 
 module.exports = mongoose.model("Profile", profileSchema);

@@ -19,7 +19,10 @@ import {
   Clock,
   HeartOff,
   UserX,
-  MessageSquare
+  MessageSquare,
+  ChevronDown,
+  Settings,
+  HeartHandshake
 } from 'lucide-react';
 
 const Discover = () => {
@@ -75,15 +78,23 @@ const Discover = () => {
   const motherTongueOptions = ["Hindi", "English", "Tamil", "Telugu", "Malayalam", "Kannada", "Bengali", "Punjabi", "Marathi", "Gujarati", "Urdu", "Any"];
   const casteOptions = ["Brahmin", "Rajput", "Kayastha", "Nair", "Yadav", "Maratha", "Patel", "Reddy", "Lingayat", "Any"];
 
-  const { logout } = useAuth();
+  const { logout, userProfile, notifications, setNotifications, fetchNotifications } = useAuth();
   const navigate = useNavigate();
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  useEffect(() => {
+    fetchShortlisted();
+    fetchInterests();
+    fetchNotifications();
+  }, []);
 
   useEffect(() => {
     if (activeMainTab === 'discover') {
       fetchProfiles();
     } else if (activeMainTab === 'shortlist') {
       fetchShortlisted();
-    } else if (activeMainTab === 'interests') {
+    } else if (activeMainTab === 'interests' || activeMainTab === 'interests_received') {
       fetchInterests();
     }
   }, [activeMainTab]);
@@ -220,6 +231,21 @@ const Discover = () => {
       setSuccessMsg('');
     }, 4000);
   };
+  const formatRelativeTime = (timestamp) => {
+    if (!timestamp) return '';
+    const now = new Date();
+    const date = new Date(timestamp);
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins} min${diffMins > 1 ? 's' : ''} ago`;
+    if (diffHours < 24) return `${diffHours} hr${diffHours > 1 ? 's' : ''} ago`;
+    if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    return date.toLocaleDateString();
+  };
 
   const resetFilters = () => {
     setSearch('');
@@ -263,10 +289,73 @@ const Discover = () => {
         </div>
 
         <div className="navbar-controls">
-          <button onClick={logout} className="btn-logout">
-            <LogOut size={16} />
-            <span>Logout</span>
-          </button>
+          <div className="notification-bell-container">
+            <button 
+              className={`nav-icon-button ${showNotifications ? 'active' : ''}`}
+              onClick={() => setShowNotifications(!showNotifications)}
+            >
+              <Bell size={20} />
+              {notifications.length > 0 && <span className="bell-badge"></span>}
+            </button>
+            
+            {showNotifications && (
+              <div className="notifications-dropdown glass-panel">
+                <div className="notifications-header">
+                  <h3>Notifications</h3>
+                  <button onClick={() => setNotifications([])} className="clear-notifications-btn">Clear All</button>
+                </div>
+                <div className="notifications-list">
+                  {notifications.length === 0 ? (
+                    <div className="empty-notifications">No new notifications</div>
+                  ) : (
+                    notifications.map(n => (
+                      <div key={n.id} className="notification-item">
+                        <p>{n.text}</p>
+                        <span>{formatRelativeTime(n.time)}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="navbar-divider"></div>
+
+          <div className="user-dropdown-container">
+            <div 
+              className="user-dropdown-trigger" 
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+            >
+              {userProfile?.photo ? (
+                <img src={userProfile.photo} alt={userProfile.username} className="user-dropdown-avatar" />
+              ) : (
+                <div className="user-dropdown-avatar-placeholder">
+                  {userProfile?.username ? userProfile.username.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <span className="user-dropdown-name">{userProfile?.username || 'User'}</span>
+              <ChevronDown size={14} style={{ color: 'var(--text-light)', transition: 'transform 0.2s', transform: showProfileDropdown ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </div>
+
+            {showProfileDropdown && (
+              <div className="user-dropdown-menu">
+                <button onClick={() => { setShowProfileDropdown(false); navigate('/create-profile'); }} className="user-dropdown-item">
+                  <User size={14} />
+                  <span>Edit Profile</span>
+                </button>
+                <button onClick={() => { setShowProfileDropdown(false); alert('Settings page coming soon!'); }} className="user-dropdown-item">
+                  <Settings size={14} />
+                  <span>Settings</span>
+                </button>
+                <div style={{ height: '1px', background: '#cbd5e1', margin: '0.25rem 0' }}></div>
+                <button onClick={() => { setShowProfileDropdown(false); logout(); }} className="user-dropdown-item danger">
+                  <LogOut size={14} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -321,7 +410,14 @@ const Discover = () => {
               onClick={() => setActiveMainTab('interests')}
             >
               <Heart size={16} />
-              <span>My Interests</span>
+              <span>My Interests ({interests.outgoing?.length || 0})</span>
+            </button>
+            <button 
+              className={`tab-btn ${activeMainTab === 'interests_received' ? 'active' : ''}`}
+              onClick={() => setActiveMainTab('interests_received')}
+            >
+              <HeartHandshake size={16} />
+              <span>Interest Received ({interests.incoming?.length || 0})</span>
             </button>
           </div>
           
@@ -641,151 +737,120 @@ const Discover = () => {
           </div>
         )}
 
-        {/* Tab 3: My Interests */}
+        {/* Tab 3: My Interests (Sent) */}
         {activeMainTab === 'interests' && (
           <div className="interests-section animate-fade-in">
-            {/* Interests sub-tabs */}
-            <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.5rem', marginBottom: '1.5rem' }}>
-              <button
-                onClick={() => setActiveInterestTab('received')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '0.95rem',
-                  fontWeight: activeInterestTab === 'received' ? 700 : 500,
-                  color: activeInterestTab === 'received' ? 'var(--primary-color)' : 'var(--text-light)',
-                  cursor: 'pointer',
-                  padding: '0.5rem 1rem',
-                  borderBottom: activeInterestTab === 'received' ? '3px solid var(--primary-color)' : '3px solid transparent'
-                }}
-              >
-                Received Match Requests ({interests.incoming?.length || 0})
-              </button>
-              <button
-                onClick={() => setActiveInterestTab('sent')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '0.95rem',
-                  fontWeight: activeInterestTab === 'sent' ? 700 : 500,
-                  color: activeInterestTab === 'sent' ? 'var(--primary-color)' : 'var(--text-light)',
-                  cursor: 'pointer',
-                  padding: '0.5rem 1rem',
-                  borderBottom: activeInterestTab === 'sent' ? '3px solid var(--primary-color)' : '3px solid transparent'
-                }}
-              >
-                Sent Match Requests ({interests.outgoing?.length || 0})
-              </button>
+            <div className="section-header">
+              <h2>Sent Match Requests ({interests.outgoing?.length || 0})</h2>
             </div>
 
             {loading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
                 <div className="loading-spinner"></div>
               </div>
+            ) : interests.outgoing?.length === 0 ? (
+              <div className="empty-state glass-panel">
+                <Clock size={40} className="empty-icon" />
+                <h3>No interests sent yet</h3>
+                <p>Browse matches under "Discover Matches" and click "Send Interest" to begin conversations.</p>
+              </div>
             ) : (
-              <div>
-                {/* Interests Received */}
-                {activeInterestTab === 'received' && (
-                  <div className="animate-fade-in">
-                    {interests.incoming?.length === 0 ? (
-                      <div className="empty-state glass-panel">
-                        <HeartOff size={40} className="empty-icon" />
-                        <h3>No interests received yet</h3>
-                        <p>When other users express interest in matching with you, they'll appear here. Ensure your profile photo is updated!</p>
-                      </div>
+              <div className="interest-items-list">
+                {interests.outgoing.map(item => (
+                  <div key={item.interestId} className="interest-row-item glass-panel">
+                    {item.user.photo ? (
+                      <img src={item.user.photo} alt={item.user.fullName} className="interest-item-avatar cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)} />
                     ) : (
-                      <div className="interest-items-list">
-                        {interests.incoming.map(item => (
-                          <div key={item.interestId} className="interest-row-item glass-panel">
-                            {item.user.photo ? (
-                              <img src={item.user.photo} alt={item.user.fullName} className="interest-item-avatar cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)} />
-                            ) : (
-                              <div className="interest-item-placeholder cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName.charAt(0)}</div>
-                            )}
-
-                            <div className="interest-item-details">
-                              <h4 className="cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName}</h4>
-                              <p className="interest-item-meta">
-                                {item.user.age ? `${item.user.age} yrs • ` : ''}
-                                {item.user.gender} • {item.user.religion} • {item.user.city}
-                              </p>
-                              <span className={`connection-badge ${item.status.toLowerCase()}`}>
-                                Status: {item.status}
-                              </span>
-                            </div>
-
-                            <div className="interest-item-actions">
-                              {item.status === 'Pending' ? (
-                                <>
-                                  <button
-                                    onClick={() => handleRespondInterest(item.interestId, 'Accepted')}
-                                    className="btn-accept-interest"
-                                  >
-                                    <Check size={14} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
-                                    Accept
-                                  </button>
-                                  <button
-                                    onClick={() => handleRespondInterest(item.interestId, 'Rejected')}
-                                    className="btn-reject-interest"
-                                  >
-                                    <X size={14} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
-                                    Ignore
-                                  </button>
-                                </>
-                              ) : (
-                                <button className="btn btn-outline" style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem' }} onClick={() => navigate(`/profile/${item.user.userId}`)}>
-                                  View Details
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <div className="interest-item-placeholder cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName.charAt(0)}</div>
                     )}
-                  </div>
-                )}
 
-                {/* Interests Sent */}
-                {activeInterestTab === 'sent' && (
-                  <div className="animate-fade-in">
-                    {interests.outgoing?.length === 0 ? (
-                      <div className="empty-state glass-panel">
-                        <Clock size={40} className="empty-icon" />
-                        <h3>No interests sent yet</h3>
-                        <p>Browse matches under "Discover Matches" and click "Send Interest" to begin conversations.</p>
-                      </div>
+                    <div className="interest-item-details">
+                      <h4 className="cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName}</h4>
+                      <p className="interest-item-meta">
+                        {item.user.age ? `${item.user.age} yrs • ` : ''}
+                        {item.user.gender} • {item.user.religion} • {item.user.city}
+                      </p>
+                      <span className={`connection-badge ${item.status.toLowerCase()}`}>
+                        Status: {item.status}
+                      </span>
+                    </div>
+
+                    <div className="interest-item-actions">
+                      <button className="btn btn-outline" style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem' }} onClick={() => navigate(`/profile/${item.user.userId}`)}>
+                        View Details
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 4: Interest Received */}
+        {activeMainTab === 'interests_received' && (
+          <div className="interests-section animate-fade-in">
+            <div className="section-header">
+              <h2>Received Match Requests ({interests.incoming?.length || 0})</h2>
+            </div>
+
+            {loading ? (
+              <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
+                <div className="loading-spinner"></div>
+              </div>
+            ) : interests.incoming?.length === 0 ? (
+              <div className="empty-state glass-panel">
+                <HeartOff size={40} className="empty-icon" />
+                <h3>No interests received yet</h3>
+                <p>When other users express interest in matching with you, they'll appear here. Ensure your profile photo is updated!</p>
+              </div>
+            ) : (
+              <div className="interest-items-list">
+                {interests.incoming.map(item => (
+                  <div key={item.interestId} className="interest-row-item glass-panel">
+                    {item.user.photo ? (
+                      <img src={item.user.photo} alt={item.user.fullName} className="interest-item-avatar cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)} />
                     ) : (
-                      <div className="interest-items-list">
-                        {interests.outgoing.map(item => (
-                          <div key={item.interestId} className="interest-row-item glass-panel">
-                            {item.user.photo ? (
-                              <img src={item.user.photo} alt={item.user.fullName} className="interest-item-avatar cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)} />
-                            ) : (
-                              <div className="interest-item-placeholder cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName.charAt(0)}</div>
-                            )}
-
-                            <div className="interest-item-details">
-                              <h4 className="cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName}</h4>
-                              <p className="interest-item-meta">
-                                {item.user.age ? `${item.user.age} yrs • ` : ''}
-                                {item.user.gender} • {item.user.religion} • {item.user.city}
-                              </p>
-                              <span className={`connection-badge ${item.status.toLowerCase()}`}>
-                                Status: {item.status}
-                              </span>
-                            </div>
-
-                            <div className="interest-item-actions">
-                              <button className="btn btn-outline" style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem' }} onClick={() => navigate(`/profile/${item.user.userId}`)}>
-                                View Details
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <div className="interest-item-placeholder cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName.charAt(0)}</div>
                     )}
+
+                    <div className="interest-item-details">
+                      <h4 className="cursor-pointer" onClick={() => navigate(`/profile/${item.user.userId}`)}>{item.user.fullName}</h4>
+                      <p className="interest-item-meta">
+                        {item.user.age ? `${item.user.age} yrs • ` : ''}
+                        {item.user.gender} • {item.user.religion} • {item.user.city}
+                      </p>
+                      <span className={`connection-badge ${item.status.toLowerCase()}`}>
+                        Status: {item.status}
+                      </span>
+                    </div>
+
+                    <div className="interest-item-actions">
+                      {item.status === 'Pending' ? (
+                        <>
+                          <button
+                            onClick={() => handleRespondInterest(item.interestId, 'Accepted')}
+                            className="btn-accept-interest"
+                          >
+                            <Check size={14} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
+                            Accept
+                          </button>
+                          <button
+                            onClick={() => handleRespondInterest(item.interestId, 'Rejected')}
+                            className="btn-reject-interest"
+                          >
+                            <X size={14} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
+                            Ignore
+                          </button>
+                        </>
+                      ) : (
+                        <button className="btn btn-outline" style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem' }} onClick={() => navigate(`/profile/${item.user.userId}`)}>
+                          View Details
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>

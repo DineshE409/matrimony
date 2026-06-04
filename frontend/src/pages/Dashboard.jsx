@@ -20,7 +20,9 @@ import {
   Bell,
   Eye,
   CheckCircle,
-  ChevronRight
+  ChevronRight,
+  ChevronDown,
+  Settings
 } from 'lucide-react';
 
 const Dashboard = () => {
@@ -30,11 +32,10 @@ const Dashboard = () => {
   const [viewFullProfile, setViewFullProfile] = useState(false);
   const [activeTab, setActiveTab] = useState('recommendations'); // 'recommendations' or 'messages'
   const [interactedMatches, setInteractedMatches] = useState({}); // { userId: 'interested' | 'shortlisted' }
-  const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
-  
-  const { logout } = useAuth();
+  const { logout, userProfile, notifications, setNotifications, fetchNotifications } = useAuth();
   const navigate = useNavigate();
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -204,10 +205,40 @@ const Dashboard = () => {
 
           <div className="navbar-divider"></div>
           
-          <button onClick={logout} className="btn-logout">
-            <LogOut size={16} />
-            <span>Logout</span>
-          </button>
+          <div className="user-dropdown-container">
+            <div 
+              className="user-dropdown-trigger" 
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+            >
+              {userProfile?.photo ? (
+                <img src={userProfile.photo} alt={userProfile.username} className="user-dropdown-avatar" />
+              ) : (
+                <div className="user-dropdown-avatar-placeholder">
+                  {userProfile?.username ? userProfile.username.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <span className="user-dropdown-name">{userProfile?.username || 'User'}</span>
+              <ChevronDown size={14} style={{ color: 'var(--text-light)', transition: 'transform 0.2s', transform: showProfileDropdown ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </div>
+
+            {showProfileDropdown && (
+              <div className="user-dropdown-menu">
+                <button onClick={() => { setShowProfileDropdown(false); navigate('/create-profile'); }} className="user-dropdown-item">
+                  <UserIcon size={14} />
+                  <span>Edit Profile</span>
+                </button>
+                <button onClick={() => { setShowProfileDropdown(false); alert('Settings page coming soon!'); }} className="user-dropdown-item">
+                  <Settings size={14} />
+                  <span>Settings</span>
+                </button>
+                <div style={{ height: '1px', background: '#cbd5e1', margin: '0.25rem 0' }}></div>
+                <button onClick={() => { setShowProfileDropdown(false); logout(); }} className="user-dropdown-item danger">
+                  <LogOut size={14} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 

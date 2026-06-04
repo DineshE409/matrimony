@@ -2,14 +2,16 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { User, MapPin, Briefcase, BookOpen, Heart, Activity } from 'lucide-react';
+import { User, MapPin, Briefcase, BookOpen, Heart, Activity, LogOut, ChevronDown, Settings } from 'lucide-react';
 import matrimonyBg from '../assets/matrimony_bg.png';
 
 const CreateProfile = () => {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, userProfile } = useAuth();
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isEdit, setIsEdit] = useState(false);
   
   const [formData, setFormData] = useState({
     profile_holder: 'Self',
@@ -54,6 +56,40 @@ const CreateProfile = () => {
     fetchDropdowns();
   }, []);
 
+  useEffect(() => {
+    const fetchExistingProfile = async () => {
+      try {
+        const res = await axios.get('/mm/profile/me');
+        if (res.data && res.data.profileExist) {
+          const p = res.data.profile;
+          setIsEdit(true);
+          setFormData({
+            profile_holder: p.profile_holder || 'Self',
+            gender: p.gender || 'Male',
+            dob: p.dob ? new Date(p.dob).toISOString().split('T')[0] : '',
+            religion: p.religion || '',
+            caste: p.caste || '',
+            mother_tongue: p.mother_tongue || '',
+            education: p.education || '',
+            profession: p.profession || '',
+            city: p.city || '',
+            state: p.state || '',
+            bio: p.bio || '',
+            partner_preferences: {
+              agemin: p.partner_preferences?.agemin !== undefined ? p.partner_preferences.agemin : 21,
+              agemax: p.partner_preferences?.agemax !== undefined ? p.partner_preferences.agemax : 35,
+              religion: p.partner_preferences?.religion || '',
+              caste: p.partner_preferences?.caste || ''
+            }
+          });
+        }
+      } catch (err) {
+        console.error("Failed to fetch existing profile details", err);
+      }
+    };
+    fetchExistingProfile();
+  }, []);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (name.startsWith('pref_')) {
@@ -76,10 +112,14 @@ const CreateProfile = () => {
     setLoading(true);
 
     try {
-      await axios.post('/mm/profile/create', formData);
+      if (isEdit) {
+        await axios.patch('/mm/profile/update', formData);
+      } else {
+        await axios.post('/mm/profile/create', formData);
+      }
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create profile. Please try again.');
+      setError(err.response?.data?.message || `Failed to ${isEdit ? 'update' : 'create'} profile. Please try again.`);
     } finally {
       setLoading(false);
     }
@@ -88,14 +128,45 @@ const CreateProfile = () => {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-color)' }}>
       <nav className="navbar">
-        <div className="navbar-brand">
+        <div className="navbar-brand cursor-pointer" onClick={() => navigate('/dashboard')}>
           <Heart size={24} style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '0.5rem' }} />
           Premium Matrimony
         </div>
         <div className="navbar-controls">
-          <button onClick={logout} className="btn-logout" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            Logout
-          </button>
+          <div className="user-dropdown-container">
+            <div 
+              className="user-dropdown-trigger" 
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+            >
+              {userProfile?.photo ? (
+                <img src={userProfile.photo} alt={userProfile.username} className="user-dropdown-avatar" />
+              ) : (
+                <div className="user-dropdown-avatar-placeholder">
+                  {userProfile?.username ? userProfile.username.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <span className="user-dropdown-name">{userProfile?.username || 'User'}</span>
+              <ChevronDown size={14} style={{ color: 'var(--text-light)', transition: 'transform 0.2s', transform: showProfileDropdown ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </div>
+
+            {showProfileDropdown && (
+              <div className="user-dropdown-menu">
+                <button onClick={() => { setShowProfileDropdown(false); navigate('/create-profile'); }} className="user-dropdown-item">
+                  <User size={14} />
+                  <span>Edit Profile</span>
+                </button>
+                <button onClick={() => { setShowProfileDropdown(false); alert('Settings page coming soon!'); }} className="user-dropdown-item">
+                  <Settings size={14} />
+                  <span>Settings</span>
+                </button>
+                <div style={{ height: '1px', background: '#cbd5e1', margin: '0.25rem 0' }}></div>
+                <button onClick={() => { setShowProfileDropdown(false); logout(); }} className="user-dropdown-item danger">
+                  <LogOut size={14} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -106,8 +177,8 @@ const CreateProfile = () => {
             <div className="auth-image-inner" style={{ height: '100%' }}>
               <img src={matrimonyBg} alt="Matrimony Background" />
               <div className="auth-image-overlay">
-                <h2>Complete Your Profile</h2>
-                <p>Tell us more about yourself to find your perfect match in our premium matrimony network.</p>
+                <h2>{isEdit ? 'Edit Your Profile' : 'Complete Your Profile'}</h2>
+                <p>{isEdit ? 'Keep your details updated to find matching partner recommendations.' : 'Tell us more about yourself to find your perfect match in our premium matrimony network.'}</p>
               </div>
             </div>
           </div>
@@ -115,8 +186,8 @@ const CreateProfile = () => {
           <div className="auth-form-section" style={{ paddingLeft: 0, flex: 1.5, justifyContent: 'flex-start', alignItems: 'flex-start' }}>
             <div className="glass-panel auth-card animate-fade-in" style={{ maxWidth: '800px', width: '100%' }}>
               <div className="auth-header">
-                <h1>Create Your Profile</h1>
-                <p>Tell us about yourself to find the perfect match.</p>
+                <h1>{isEdit ? 'Edit Your Profile' : 'Create Your Profile'}</h1>
+                <p>{isEdit ? 'Update your profile information to keep your match suggestions accurate.' : 'Tell us about yourself to find the perfect match.'}</p>
               </div>
 
               {error && <div className="form-error" style={{ marginBottom: '1.5rem', textAlign: 'center', padding: '0.75rem', background: '#fee2e2', borderRadius: '0.5rem' }}>{error}</div>}
@@ -255,7 +326,7 @@ const CreateProfile = () => {
 
             <div style={{ marginTop: '2.5rem', textAlign: 'center' }}>
               <button type="submit" className="btn btn-primary" disabled={loading} style={{ width: '100%', maxWidth: '300px', fontSize: '1.125rem', padding: '0.875rem' }}>
-                {loading ? 'Creating Profile...' : 'Complete Profile'}
+                {loading ? (isEdit ? 'Updating Profile...' : 'Creating Profile...') : (isEdit ? 'Update Profile' : 'Complete Profile')}
               </button>
             </div>
               </form>

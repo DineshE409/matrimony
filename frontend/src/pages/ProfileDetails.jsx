@@ -18,13 +18,17 @@ import {
   Sparkles,
   Calendar,
   MessageCircle,
-  AlertCircle
+  AlertCircle,
+  LogOut,
+  ChevronDown,
+  Settings
 } from 'lucide-react';
 
 const ProfileDetails = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, userProfile } = useAuth();
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
 
   const [profile, setProfile] = useState(null);
   const [isShortlisted, setIsShortlisted] = useState(false);
@@ -84,8 +88,9 @@ const ProfileDetails = () => {
     if (!interest || !interest.id) return;
     try {
       const response = await axios.patch(`/mm/profile/interest/${interest.id}`, { status });
-      setInterest({ ...interest, status });
-      showToast(`Interest request ${status.toLowerCase()} successfully!`);
+      const updatedInterest = response.data.interest;
+      setInterest(updatedInterest ? { id: updatedInterest.id, status: updatedInterest.status, sender: updatedInterest.sender } : null);
+      showToast(response.data.message || `Interest request ${status.toLowerCase()} successfully!`);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to respond to interest');
     }
@@ -151,10 +156,40 @@ const ProfileDetails = () => {
         </div>
 
         <div className="navbar-controls">
-          <button onClick={logout} className="btn-logout">
-            <LogOut size={16} />
-            <span>Logout</span>
-          </button>
+          <div className="user-dropdown-container">
+            <div 
+              className="user-dropdown-trigger" 
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+            >
+              {userProfile?.photo ? (
+                <img src={userProfile.photo} alt={userProfile.username} className="user-dropdown-avatar" />
+              ) : (
+                <div className="user-dropdown-avatar-placeholder">
+                  {userProfile?.username ? userProfile.username.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <span className="user-dropdown-name">{userProfile?.username || 'User'}</span>
+              <ChevronDown size={14} style={{ color: 'var(--text-light)', transition: 'transform 0.2s', transform: showProfileDropdown ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </div>
+
+            {showProfileDropdown && (
+              <div className="user-dropdown-menu">
+                <button onClick={() => { setShowProfileDropdown(false); navigate('/create-profile'); }} className="user-dropdown-item">
+                  <User size={14} />
+                  <span>Edit Profile</span>
+                </button>
+                <button onClick={() => { setShowProfileDropdown(false); alert('Settings page coming soon!'); }} className="user-dropdown-item">
+                  <Settings size={14} />
+                  <span>Settings</span>
+                </button>
+                <div style={{ height: '1px', background: '#cbd5e1', margin: '0.25rem 0' }}></div>
+                <button onClick={() => { setShowProfileDropdown(false); logout(); }} className="user-dropdown-item danger">
+                  <LogOut size={14} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -441,12 +476,17 @@ const ProfileDetails = () => {
               </button>
             </>
           )}
-
           {interest && interest.status === 'Accepted' && (
-            <button className="floating-btn primary" style={{ backgroundColor: 'var(--success)', backgroundImage: 'none', cursor: 'default' }}>
-              <UserCheck size={16} />
-              <span>Connected</span>
-            </button>
+            <>
+              <button className="floating-btn primary" style={{ backgroundColor: 'var(--success)', backgroundImage: 'none', cursor: 'default' }}>
+                <UserCheck size={16} />
+                <span>Connected</span>
+              </button>
+              <button onClick={() => handleRespondInterest('Rejected')} className="floating-btn outline" style={{ color: 'var(--error)', borderColor: 'var(--error)' }}>
+                <X size={16} />
+                <span>Disconnect</span>
+              </button>
+            </>
           )}
 
           {interest && interest.status === 'Rejected' && (

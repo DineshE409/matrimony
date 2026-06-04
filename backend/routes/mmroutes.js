@@ -30,6 +30,7 @@ route.get("/profile/shortlisted", authMidd, profileController.getShortlistedProf
 route.post("/profile/interest/:userId", authMidd, profileController.sendInterest);
 route.patch("/profile/interest/:interestId", authMidd, profileController.respondInterest);
 route.get("/profile/interests", authMidd, profileController.getInterests);
+route.get("/notifications", authMidd, profileController.getNotifications);
 
 module.exports = route;
 

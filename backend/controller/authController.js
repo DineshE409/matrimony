@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 const Blocklist = require("../model/blocklist");
 const crypto = require("crypto");
 const sendEmail = require("../utils/sendEmail");
+const { getFriendlyErrorMessage } = require("../utils/errorHandler");
 
 
 const register = async (req, res) => {
@@ -37,7 +38,7 @@ const register = async (req, res) => {
         const newUser = await user.save();
         res.status(201).json(newUser);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -51,7 +52,7 @@ const getUser = async (req, res) => {
         const user = await User.findById(req.user.id);
         res.json(user);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -78,7 +79,7 @@ const login = async (req, res) => {
         const token = await getToken(loginuser._id);
         res.status(200).json({ message: `${loginuser.username} has been Successfully Logged in`, token: `${token}` });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 
@@ -100,7 +101,7 @@ const logout = async (req, res) => {
         await blockToken.save();
         res.status(200).json({ message: "Successfully Logged out" });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: getFriendlyErrorMessage(error) });
     }
 }
 

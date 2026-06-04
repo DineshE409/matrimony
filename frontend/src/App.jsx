@@ -25,7 +25,7 @@ const ProtectedRoute = ({ children }) => {
 const PublicRoute = ({ children }) => {
   const { isAuthenticated } = useAuth();
   if (isAuthenticated) {
-    return <Navigate to="/discover" />;
+    return <Navigate to="/dashboard" />;
   }
   return children;
 };
@@ -35,7 +35,7 @@ function App() {
     <AuthProvider>
       <Router>
         <Routes>
-          <Route path="/" element={<Navigate to="/discover" />} />
+          <Route path="/" element={<Navigate to="/dashboard" />} />
           <Route 
             path="/login" 
             element={
