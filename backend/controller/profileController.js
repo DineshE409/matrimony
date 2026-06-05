@@ -315,6 +315,7 @@ const dashboard = async (req, res) => {
                 photo: myProfile.profileImage || null,
                 completeness: { percent, hint },
                 subscriptionPlan: myUser.subscriptionPlan || 'free',
+                partner_preferences: myProfile.partner_preferences || {},
             },
             recommendations: recommendationCards,
             recentMessages,
@@ -464,6 +465,8 @@ const getProfileById = async (req, res) => {
 
         const age = profile.dob ? new Date().getFullYear() - new Date(profile.dob).getFullYear() : null;
 
+        const isConnected = (viewer_id === targetUserId) || (interest && interest.status === 'Accepted');
+
         res.status(200).json({
             profile: {
                 _id: profile._id,
@@ -484,8 +487,8 @@ const getProfileById = async (req, res) => {
                 photo: profile.profileImage || null,
                 gallery: profile.gallery || [],
                 partner_preferences: profile.partner_preferences,
-                mail: profile.userId?.mail,
-                mobile: profile.userId?.mobile
+                mail: isConnected ? profile.userId?.mail : undefined,
+                mobile: isConnected ? profile.userId?.mobile : undefined
             },
             shortlisted: !!isShortlisted,
             interest: interest ? {

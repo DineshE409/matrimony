@@ -7,8 +7,9 @@ import matrimonyBg from '../assets/matrimony_bg.png';
 
 const CreateProfile = () => {
   const navigate = useNavigate();
-  const { logout, userProfile } = useAuth();
+  const { logout, userProfile, incomingInterests, fetchIncomingInterests } = useAuth();
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showInterestsDropdown, setShowInterestsDropdown] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isEdit, setIsEdit] = useState(false);
@@ -125,6 +126,16 @@ const CreateProfile = () => {
     }
   };
 
+  const handleRespondInterestDropdown = async (interestId, status) => {
+    try {
+      const response = await axios.patch(`/mm/profile/interest/${interestId}`, { status });
+      await fetchIncomingInterests();
+      alert(response.data.message || `Interest request ${status.toLowerCase()} successfully!`);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to respond to interest');
+    }
+  };
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-color)' }}>
       <nav className="navbar">
@@ -133,6 +144,118 @@ const CreateProfile = () => {
           Premium Matrimony
         </div>
         <div className="navbar-controls">
+          {/* Interests Received Couple Dropdown */}
+          <div className="notification-bell-container" style={{ marginRight: '0.75rem' }}>
+            <button 
+              className={`nav-icon-button ${showInterestsDropdown ? 'active' : ''}`}
+              onClick={() => setShowInterestsDropdown(!showInterestsDropdown)}
+              style={{ padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <img src="/couple.png" alt="Interests Received" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
+              {incomingInterests.some(i => i.status === 'Pending') && <span className="bell-badge"></span>}
+            </button>
+            
+            {showInterestsDropdown && (
+              <div className="notifications-dropdown glass-panel" style={{ width: '320px', right: '0' }}>
+                <div className="notifications-header">
+                  <h3>Interests Received</h3>
+                </div>
+                <div className="notifications-list" style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                  {incomingInterests.filter(i => i.status === 'Pending').length === 0 ? (
+                    <div className="empty-notifications">No new interests received</div>
+                  ) : (
+                    incomingInterests.filter(i => i.status === 'Pending').map(item => (
+                      <div 
+                        key={item.interestId} 
+                        className="notification-item" 
+                        style={{ 
+                          display: 'flex', 
+                          flexDirection: 'column', 
+                          gap: '0.5rem', 
+                          padding: '0.75rem 1rem', 
+                          borderBottom: '1px solid #f1f5f9' 
+                        }}
+                      >
+                        <div 
+                          className="cursor-pointer"
+                          onClick={() => {
+                            setShowInterestsDropdown(false);
+                            navigate(`/profile/${item.user.userId}`);
+                          }}
+                          style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', width: '100%' }}
+                        >
+                          {item.user.photo ? (
+                            <img src={item.user.photo} alt={item.user.fullName} style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
+                          ) : (
+                            <div style={{ width: '36px', height: '36px', borderRadius: '50%', backgroundColor: 'var(--primary-color)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem' }}>
+                              {item.user.fullName.charAt(0)}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                            <strong style={{ fontSize: '0.85rem', color: 'var(--text-dark)' }}>{item.user.fullName}</strong>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '2px' }}>
+                              Sent you a match interest • {item.user.age ? `${item.user.age} Yrs` : ''}
+                            </span>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.5rem', width: '100%', marginTop: '0.25rem' }}>
+                          <button 
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await handleRespondInterestDropdown(item.interestId, 'Accepted');
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '6px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: 'none',
+                              backgroundColor: '#10b981',
+                              color: 'white',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            Accept Match
+                          </button>
+                          <button 
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await handleRespondInterestDropdown(item.interestId, 'Rejected');
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '6px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: '1px solid #d1d5db',
+                              backgroundColor: 'white',
+                              color: '#374151',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            Ignore
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="navbar-divider"></div>
+
           <div className="user-dropdown-container">
             <div 
               className="user-dropdown-trigger" 

@@ -33,13 +33,24 @@ const Dashboard = () => {
   const [activeTab, setActiveTab] = useState('recommendations'); // 'recommendations' or 'messages'
   const [interactedMatches, setInteractedMatches] = useState({}); // { userId: 'interested' | 'shortlisted' }
   const [showNotifications, setShowNotifications] = useState(false);
-  const { logout, userProfile, notifications, setNotifications, fetchNotifications } = useAuth();
+  const [showInterestsDropdown, setShowInterestsDropdown] = useState(false);
+  const [hasCheckedDefaultPopup, setHasCheckedDefaultPopup] = useState(false);
+  const { logout, userProfile, notifications, setNotifications, fetchNotifications, incomingInterests, fetchIncomingInterests } = useAuth();
   const navigate = useNavigate();
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  useEffect(() => {
+    if (!hasCheckedDefaultPopup && incomingInterests && incomingInterests.length > 0) {
+      if (incomingInterests.some(i => i.status === 'Pending')) {
+        setShowInterestsDropdown(true);
+      }
+      setHasCheckedDefaultPopup(true);
+    }
+  }, [incomingInterests, hasCheckedDefaultPopup]);
 
   const fetchDashboardData = async () => {
     try {
@@ -124,6 +135,17 @@ const Dashboard = () => {
     setNotifications(prev => [newNotif, ...prev]);
   };
 
+  const handleRespondInterestDropdown = async (interestId, status) => {
+    try {
+      const response = await axios.patch(`/mm/profile/interest/${interestId}`, { status });
+      await fetchIncomingInterests();
+      fetchDashboardData();
+      addTemporaryNotification(response.data.message || `Interest request ${status.toLowerCase()} successfully!`);
+    } catch (err) {
+      addTemporaryNotification(err.response?.data?.message || 'Failed to respond to interest');
+    }
+  };
+
   const formatRelativeTime = (timestamp) => {
     if (!timestamp) return '';
     const now = new Date();
@@ -175,7 +197,10 @@ const Dashboard = () => {
           <div className="notification-bell-container">
             <button 
               className={`nav-icon-button ${showNotifications ? 'active' : ''}`}
-              onClick={() => setShowNotifications(!showNotifications)}
+              onClick={() => {
+                setShowNotifications(!showNotifications);
+                setShowInterestsDropdown(false);
+              }}
             >
               <Bell size={20} />
               {notifications.length > 0 && <span className="bell-badge"></span>}
@@ -195,6 +220,119 @@ const Dashboard = () => {
                       <div key={n.id} className="notification-item">
                         <p>{n.text}</p>
                         <span>{formatRelativeTime(n.time)}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Interests Received Couple Dropdown */}
+          <div className="notification-bell-container" style={{ marginLeft: '0.75rem' }}>
+            <button 
+              className={`nav-icon-button ${showInterestsDropdown ? 'active' : ''}`}
+              onClick={() => {
+                setShowInterestsDropdown(!showInterestsDropdown);
+                setShowNotifications(false);
+              }}
+              style={{ padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <img src="/couple.png" alt="Interests Received" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
+              {incomingInterests.some(i => i.status === 'Pending') && <span className="bell-badge"></span>}
+            </button>
+            
+            {showInterestsDropdown && (
+              <div className="notifications-dropdown glass-panel" style={{ width: '320px' }}>
+                <div className="notifications-header">
+                  <h3>Interests Received</h3>
+                </div>
+                <div className="notifications-list" style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                  {incomingInterests.filter(i => i.status === 'Pending').length === 0 ? (
+                    <div className="empty-notifications">No new interests received</div>
+                  ) : (
+                    incomingInterests.filter(i => i.status === 'Pending').map(item => (
+                      <div 
+                        key={item.interestId} 
+                        className="notification-item" 
+                        style={{ 
+                          display: 'flex', 
+                          flexDirection: 'column', 
+                          gap: '0.5rem', 
+                          padding: '0.75rem 1rem', 
+                          borderBottom: '1px solid #f1f5f9' 
+                        }}
+                      >
+                        <div 
+                          className="cursor-pointer"
+                          onClick={() => {
+                            setShowInterestsDropdown(false);
+                            navigate(`/profile/${item.user.userId}`);
+                          }}
+                          style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', width: '100%' }}
+                        >
+                          {item.user.photo ? (
+                            <img src={item.user.photo} alt={item.user.fullName} style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
+                          ) : (
+                            <div style={{ width: '36px', height: '36px', borderRadius: '50%', backgroundColor: 'var(--primary-color)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem' }}>
+                              {item.user.fullName.charAt(0)}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                            <strong style={{ fontSize: '0.85rem', color: 'var(--text-dark)' }}>{item.user.fullName}</strong>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '2px' }}>
+                              Sent you a match interest • {item.user.age ? `${item.user.age} Yrs` : ''}
+                            </span>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.5rem', width: '100%', marginTop: '0.25rem' }}>
+                          <button 
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await handleRespondInterestDropdown(item.interestId, 'Accepted');
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '6px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: 'none',
+                              backgroundColor: '#10b981',
+                              color: 'white',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            Accept Match
+                          </button>
+                          <button 
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await handleRespondInterestDropdown(item.interestId, 'Rejected');
+                            }}
+                            style={{
+                              flex: 1,
+                              padding: '6px 10px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: '1px solid #d1d5db',
+                              backgroundColor: 'white',
+                              color: '#374151',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            Ignore
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}
@@ -552,18 +690,26 @@ const Dashboard = () => {
                   <h4>Partner Matching Preferences</h4>
                 </div>
                 
-                <div className="pref-list">
+                 <div className="pref-list">
                   <div className="pref-item">
                     <span>Caste Focus:</span>
-                    <strong>Any</strong>
+                    <strong>{profile?.partner_preferences?.caste || 'Any'}</strong>
                   </div>
                   <div className="pref-item">
                     <span>Religion Focus:</span>
-                    <strong>Any</strong>
+                    <strong>{profile?.partner_preferences?.religion || 'Any'}</strong>
                   </div>
                   <div className="pref-item">
                     <span>Age Match Limits:</span>
-                    <strong>21 to 35 Years</strong>
+                    <strong>
+                      {profile?.partner_preferences?.agemin && profile?.partner_preferences?.agemax
+                        ? `${profile.partner_preferences.agemin} to ${profile.partner_preferences.agemax} Years`
+                        : profile?.partner_preferences?.agemin
+                          ? `From ${profile.partner_preferences.agemin} Years`
+                          : profile?.partner_preferences?.agemax
+                            ? `Up to ${profile.partner_preferences.agemax} Years`
+                            : '21 to 35 Years'}
+                    </strong>
                   </div>
                 </div>
                 

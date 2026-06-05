@@ -16,6 +16,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [userProfile, setUserProfile] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [incomingInterests, setIncomingInterests] = useState([]);
 
   const fetchUserProfile = async () => {
     if (!localStorage.getItem('token')) {
@@ -50,17 +51,32 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const fetchIncomingInterests = async () => {
+    if (!localStorage.getItem('token')) {
+      setIncomingInterests([]);
+      return;
+    }
+    try {
+      const response = await axios.get('/mm/profile/interests');
+      setIncomingInterests(response.data.incoming || []);
+    } catch (error) {
+      console.error("Failed to fetch incoming interests", error);
+    }
+  };
+
   useEffect(() => {
     if (token) {
       localStorage.setItem('token', token);
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       fetchUserProfile();
       fetchNotifications();
+      fetchIncomingInterests();
     } else {
       localStorage.removeItem('token');
       delete axios.defaults.headers.common['Authorization'];
       setUserProfile(null);
       setNotifications([]);
+      setIncomingInterests([]);
     }
   }, [token]);
 
@@ -140,7 +156,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
   return (
-    <AuthContext.Provider value={{ token, loading, login, register, logout, forgotPassword, resetPassword, isAuthenticated: !!token, userProfile, fetchUserProfile, notifications, fetchNotifications, setNotifications }}>
+    <AuthContext.Provider value={{ token, loading, login, register, logout, forgotPassword, resetPassword, isAuthenticated: !!token, userProfile, fetchUserProfile, notifications, fetchNotifications, setNotifications, incomingInterests, fetchIncomingInterests, setIncomingInterests }}>
       {children}
     </AuthContext.Provider>
   );
